@@ -170,8 +170,8 @@ def generate_post():
             }
         ],
         "generationConfig": {
-            "maxOutputTokens": 2048,
-            "temperature": 0.85
+            "maxOutputTokens": 8192,
+            "temperature": 0.7
         }
     }
 
@@ -296,17 +296,19 @@ def generate_post():
 
     finish_reason = candidate.get("finishReason")
 
-    if finish_reason == "MAX_TOKENS":
+   if finish_reason == "MAX_TOKENS" and not post:
 
-        print(
-            "警告：Gemini输出达到Token上限"
-        )
+    print("Gemini输出达到Token上限")
+    print("完整返回数据：")
+    print(json.dumps(
+        data,
+        ensure_ascii=False,
+        indent=2
+    ))
 
-        if not post:
-
-            raise RuntimeError(
-                "Gemini达到Token上限，未生成有效文章"
-            )
+    raise RuntimeError(
+        "Gemini没有返回正文，请检查完整API响应"
+    )
 
     if not post:
 
