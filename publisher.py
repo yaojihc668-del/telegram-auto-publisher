@@ -71,7 +71,6 @@ def generate_post():
         method="POST"
     )
 
-    
     last_error = None
 
     for attempt in range(4):
@@ -101,44 +100,45 @@ def generate_post():
             f"Gemini请求4次均失败：{last_error}"
         ) from last_error
 
-   
-        candidates = data.get("candidates") or []
-        
-        if not candidates:
-            print("Gemini没有返回候选文案")
-            print("Prompt反馈：", json.dumps(
-                data.get("promptFeedback", {}),
-                ensure_ascii=False
-            ))
-            print("返回字段：", list(data.keys()))
-            raise RuntimeError("Gemini没有返回有效候选文案")
-        
-        candidate = candidates[0]
-        content = candidate.get("content") or {}
-        parts = content.get("parts") or []
-        
-        texts = [
-            part.get("text", "")
-            for part in parts
-            if isinstance(part, dict) and part.get("text")
-        ]
-        
-        post = "\n".join(texts).strip()
-        
-        if not post:
-            print("Gemini结束原因：", candidate.get("finishReason"))
-            print("安全评级：", json.dumps(
-                candidate.get("safetyRatings", []),
-                ensure_ascii=False
-            ))
-            raise RuntimeError("Gemini返回了空文案，请检查日志")
-        
-        return post
+    # 注意：以下代码必须在 for 循环外面！
+    candidates = data.get("candidates") or []
 
+    if not candidates:
+        print("Gemini没有返回候选文案")
+        print("Prompt反馈：", json.dumps(
+            data.get("promptFeedback", {}),
+            ensure_ascii=False
+        ))
+        print("返回字段：", list(data.keys()))
+        raise RuntimeError("Gemini没有返回有效候选文案")
 
+    candidate = candidates[0]
+    content = candidate.get("content") or {}
+    parts = content.get("parts") or []
+
+    texts = [
+        part.get("text", "")
+        for part in parts
+        if isinstance(part, dict) and part.get("text")
+    ]
+
+    post = "\n".join(texts).strip()
+
+    if not post:
+        print("Gemini结束原因：", candidate.get("finishReason"))
+        print("安全评级：", json.dumps(
+            candidate.get("safetyRatings", []),
+            ensure_ascii=False
+        ))
+        raise RuntimeError("Gemini返回了空文案，请检查日志")
+
+    return post
 
 
 def publish(post):
+    if not post or not post.strip():
+        raise RuntimeError("发布内容为空，取消发送")
+
     url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
 
     payload = {
@@ -158,17 +158,21 @@ def publish(post):
         result = json.loads(response.read().decode("utf-8"))
 
     if not result.get("ok"):
-        raise RuntimeError("Telegram发布失败")
+        raise RuntimeError(
+            f"Telegram发布失败：{result}"
+        )
 
     print("Telegram发布成功！")
 
 
 if __name__ == "__main__":
     print("开始生成文案...")
+
     post = generate_post()
 
     print("生成完成：")
     print(post)
 
     print("正在发送到Telegram...")
+
     publish(post)
