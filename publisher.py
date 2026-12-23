@@ -57,7 +57,7 @@ def generate_post():
             "parts": [{"text": prompt}]
         }],
         "generationConfig": {
-            "maxOutputTokens": 800
+            "maxOutputTokens": 2048
         }
     }
 
