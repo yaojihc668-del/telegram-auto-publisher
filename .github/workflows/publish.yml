@@ -1,0 +1,37 @@
+
+name: Telegram Auto Publisher
+
+on:
+  schedule:
+    - cron: "0 9 * * *"
+      timezone: "Asia/Singapore"
+    - cron: "0 14 * * *"
+      timezone: "Asia/Singapore"
+    - cron: "0 20 * * *"
+      timezone: "Asia/Singapore"
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Generate and publish Telegram post
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHANNEL: ${{ secrets.TELEGRAM_CHANNEL }}
+        run: python publisher.py
