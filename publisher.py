@@ -1,179 +1,46 @@
 
 import os
 import json
+import time
+import uuid
 import urllib.request
 import urllib.error
-import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 
-# =====================================
+# ==============================
 # 1. 基础配置
-# =====================================
+# ==============================
 
 GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
 BOT_TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
 CHANNEL = os.environ["TELEGRAM_CHANNEL"]
 
-MODEL = "gemini-helium"
+# 保留原来的文章模型
+TEXT_MODEL = "gemini-helium"
+
+# 专门负责生成原创图片的模型
+IMAGE_MODEL = os.environ.get(
+    "GEMINI_IMAGE_MODEL",
+    "gemini-3.1-flash-image"
+)
 
 TZ = ZoneInfo("Asia/Singapore")
 
-
-# =====================================
-# 2. 七大内容方向
-# =====================================
-
-TOPICS = [
-    "时尚穿搭与审美",
-    "妆容、发型与女性魅力",
-    "成年漫画角色艺术鉴赏",
-    "漫画人物服装设计",
-    "东亚女性审美文化",
-    "时尚潮流与流行趋势",
-    "成年角色设计与艺术分析"
-]
+GEMINI_URL = (
+    "https://generativelanguage.googleapis.com/"
+    "v1beta/models/{model}:generateContent"
+)
 
 
-# =====================================
-# 3. 生成文章
-# =====================================
+# ==============================
+# 2. Gemini API 请求
+# ==============================
 
-def generate_post():
+def gemini_request(model, payload, timeout=180):
 
-    now = datetime.now(TZ)
-
-    # 新加坡时间三个发布时间
-    slots = {
-        9: "上午时尚专题",
-        14: "下午艺术鉴赏专题",
-        20: "晚间审美专题"
-    }
-
-    slot = min(
-        slots,
-        key=lambda h: abs(h - now.hour)
-    )
-
-    slot_name = slots[slot]
-
-    # 根据日期和时间轮换主题
-    day_number = now.timetuple().tm_yday
-
-    slot_index = list(slots.keys()).index(slot)
-
-    topic_index = (
-        day_number * 3 + slot_index
-    ) % len(TOPICS)
-
-    topic = TOPICS[topic_index]
-
-    print("当前新加坡时间：", now.strftime("%Y-%m-%d %H:%M"))
-    print("发布时间段：", slot_name)
-    print("本次文章主题：", topic)
-
-    # =================================
-    # 4. AI 写作提示词
-    # =================================
-
-    prompt = f"""
-你是一位资深中文时尚杂志编辑，
-擅长东亚女性审美、时尚穿搭、
-妆容设计、漫画艺术与服装美学。
-
-请为一个中文 Telegram 频道创作一篇
-高质量、原创、有阅读价值的文章。
-
-【频道定位】
-
-东亚女性时尚审美与成年漫画艺术文化。
-
-【本次文章方向】
-
-{topic}
-
-【本次发布时间】
-
-{slot_name}
-
-【日期】
-
-{now.strftime("%Y-%m-%d")}
-
-【文章要求】
-
-1. 使用自然、优雅、有质感的中文。
-
-2. 文章正文控制在300至500个中文字符左右。
-
-3. 标题必须吸引人，具有时尚杂志的编辑感。
-
-4. 正文需要有清晰的主题和完整的内容结构。
-
-5. 可以适当使用Emoji，但不要过度使用。
-
-6. 从色彩、服装、搭配、造型、
-   艺术设计或审美文化等角度展开。
-
-7. 文章要有实际审美价值，
-   避免空洞、重复和泛泛而谈。
-
-8. 结尾加入一个自然、有趣的互动问题，
-   鼓励频道读者留言讨论。
-
-9. 涉及漫画角色时，
-   只能讨论明确为18岁以上的成年角色。
-
-10. 不涉及未成年人、幼态角色、
-    裸露或露骨性行为描写。
-
-11. 不捏造真实人物、品牌数据、
-    漫画作品名称或不存在的时尚事件。
-
-12. 涉及时尚趋势时，
-    不要编造未经证实的最新流行数据。
-
-13. 每次文章尽量采用不同的切入角度，
-    避免重复标题和相同表达。
-
-14. 文章适合公开 Telegram 频道发布。
-
-【输出格式】
-
-第一行：文章标题
-
-第二部分：完整文章正文
-
-最后：互动问题
-
-直接输出完整文章，
-不要输出创作说明、分析或其他解释。
-不要使用Markdown加粗符号。
-"""
-
-    # =================================
-    # 5. Gemini API 请求
-    # =================================
-
-    url = (
-        "https://generativelanguage.googleapis.com/v1beta/"
-        f"models/{MODEL}:generateContent"
-    )
-
-    payload = {
-        "contents": [
-            {
-                "parts": [
-                    {"text": prompt}
-                ]
-            }
-        ],
-        "generationConfig": {
-            "maxOutputTokens": 8192,
-            "temperature": 0.7
-        }
-    }
+    url = GEMINI_URL.format(model=model)
 
     request = urllib.request.Request(
         url,
@@ -185,104 +52,153 @@ def generate_post():
         method="POST"
     )
 
-    # =================================
-    # 6. 请求重试机制
-    # =================================
-
     last_error = None
-    data = None
 
     for attempt in range(4):
 
         try:
-
             with urllib.request.urlopen(
                 request,
-                timeout=90
+                timeout=timeout
             ) as response:
 
-                data = json.loads(
+                return json.loads(
                     response.read().decode("utf-8")
                 )
-
-            break
 
         except urllib.error.HTTPError as e:
 
             error_body = e.read().decode(
-                "utf-8",
-                errors="replace"
+                "utf-8", errors="replace"
             )
 
-            last_error = (
-                f"HTTP {e.code}: {error_body}"
-            )
-
-            if e.code not in (
-                429, 500, 502, 503, 504
-            ):
+            if e.code not in (429, 500, 502, 503, 504):
                 raise RuntimeError(
-                    f"Gemini API 请求失败：{last_error}"
+                    f"Gemini API错误 {e.code}: {error_body}"
                 ) from e
 
+            last_error = error_body
+
         except urllib.error.URLError as e:
-
-            last_error = str(e)
-
-        except TimeoutError as e:
-
             last_error = str(e)
 
         if attempt < 3:
-
             wait = 2 ** (attempt + 1)
-
-            print(
-                f"Gemini连接失败，等待{wait}秒后重试..."
-            )
-
+            print(f"Gemini连接失败，等待{wait}秒后重试...")
             time.sleep(wait)
 
-    else:
+    raise RuntimeError(
+        f"Gemini请求4次均失败：{last_error}"
+    )
 
-        raise RuntimeError(
-            f"Gemini请求4次均失败：{last_error}"
+
+# ==============================
+# 3. 自动选择文章主题
+# ==============================
+
+def get_topic(now):
+
+    topics = {
+        9: (
+            "东亚女性时尚穿搭、服装搭配、"
+            "妆容、发型与优雅审美"
+        ),
+
+        14: (
+            "成年漫画角色艺术鉴赏、"
+            "漫画人物服装设计与视觉美学"
+        ),
+
+        20: (
+            "东亚女性审美文化、"
+            "时尚潮流、成年角色设计与艺术分析"
         )
+    }
 
-    if not isinstance(data, dict):
+    slot = min(
+        topics,
+        key=lambda h: abs(h - now.hour)
+    )
 
-        raise RuntimeError(
-            "Gemini返回的数据格式不正确"
-        )
+    return topics[slot]
 
-    # =================================
-    # 7. 提取 Gemini 生成内容
-    # =================================
+
+# ==============================
+# 4. Gemini 自动生成文章
+# ==============================
+
+def generate_post():
+
+    now = datetime.now(TZ)
+    topic = get_topic(now)
+
+    print("当前新加坡时间：", now.strftime(
+        "%Y-%m-%d %H:%M:%S"
+    ))
+
+    print("本次文章主题：", topic)
+
+    prompt = f"""
+你是一位资深中文时尚杂志编辑。
+
+请为公开中文Telegram频道创作一篇原创时尚文章。
+
+频道方向：
+东亚女性时尚审美、服装设计、妆容、
+发型、女性魅力、漫画艺术与流行文化。
+
+本次主题：
+{topic}
+
+写作要求：
+
+1. 正文300至500个中文字。
+2. 使用高级时尚杂志的编辑风格。
+3. 标题有吸引力，具有杂志专栏质感。
+4. 文字自然优雅，有专业审美分析。
+5. 适当使用Emoji，不要过度使用。
+6. 可以讨论服装剪裁、色彩、材质、
+   配饰、妆容、发型与视觉设计。
+7. 漫画角色必须明确为18岁以上成年人。
+8. 不涉及未成年人或幼态角色。
+9. 内容保持健康、非露骨。
+10. 不捏造真实人物、品牌新闻或漫画作品。
+11. 结尾加入一个自然的互动问题。
+12. 直接输出完整文章，不要解释创作过程。
+
+日期：{now.strftime("%Y-%m-%d")}
+"""
+
+    payload = {
+        "contents": [{
+            "parts": [{
+                "text": prompt
+            }]
+        }],
+        "generationConfig": {
+            "maxOutputTokens": 1600
+        }
+    }
+
+    data = gemini_request(
+        TEXT_MODEL,
+        payload
+    )
 
     candidates = data.get("candidates") or []
 
     if not candidates:
-
-        print(
-            "Gemini没有返回候选文案"
-        )
-
-        print(
-            "Prompt反馈：",
-            json.dumps(
+        raise RuntimeError(
+            "Gemini没有返回文章候选内容："
+            + json.dumps(
                 data.get("promptFeedback", {}),
                 ensure_ascii=False
             )
         )
 
-        raise RuntimeError(
-            "Gemini没有返回有效候选文案"
-        )
-
     candidate = candidates[0]
 
     content = candidate.get("content") or {}
-
     parts = content.get("parts") or []
 
     texts = [
@@ -294,93 +210,204 @@ def generate_post():
 
     post = "\n".join(texts).strip()
 
-    finish_reason = candidate.get("finishReason")
-
-      
-    if finish_reason == "MAX_TOKENS" and not post:
-        print("Gemini输出达到Token上限")
-        print("完整返回数据：")
-        print(json.dumps(
-            data,
-            ensure_ascii=False,
-            indent=2
-        ))
-
-        raise RuntimeError(
-            "Gemini没有返回正文，请检查完整API响应"
-        )
-
     if not post:
-
-        print(
-            "Gemini结束原因：",
-            finish_reason
-        )
-
-        print(
-            "安全评级：",
-            json.dumps(
-                candidate.get("safetyRatings", []),
-                ensure_ascii=False
-            )
-        )
-
         raise RuntimeError(
-            "Gemini返回了空文案，请检查日志"
+            "Gemini返回了空文章，结束原因："
+            + str(candidate.get("finishReason"))
         )
 
-    # 清理多余的Markdown符号
-    post = post.replace("**", "").strip()
-
-    if len(post) < 100:
-
-        raise RuntimeError(
-            f"生成文章过短，只有{len(post)}个字符"
-        )
-
-    if len(post) > 4000:
-
-        raise RuntimeError(
-            "文章超过Telegram消息长度限制"
-        )
-
-    print("Gemini生成成功！")
-    print("文章长度：", len(post))
+    print("文章生成成功！")
+    print(post)
 
     return post
 
 
-# =====================================
-# 8. 发布到 Telegram
-# =====================================
+# ==============================
+# 5. 根据文章生成原创图片
+# ==============================
 
-def publish(post):
+def generate_image(post):
 
-    if not isinstance(post, str) or not post.strip():
+    print("正在生成原创AI图片...")
 
-        raise RuntimeError(
-            "发布内容为空，取消发送"
-        )
+    image_prompt = f"""
+Create one original premium fashion editorial image.
 
-    url = (
-        f"https://api.telegram.org/bot"
-        f"{BOT_TOKEN}/sendMessage"
-    )
+The image should visually match this Chinese article:
+
+{post}
+
+Art direction:
+
+- Elegant East Asian adult woman, clearly age 25 or older.
+- Sophisticated fashion magazine photography and illustration aesthetics.
+- Beautiful, tasteful and professional styling.
+- Carefully designed outfit, hairstyle and makeup.
+- Refined colors, fabrics and accessories.
+- Premium editorial lighting and composition.
+- Visually rich but clean background.
+- Suitable for a public fashion and art Telegram channel.
+- Original fictional adult model, not a real person.
+- Fully clothed, non-sexual and non-explicit.
+- No minors, no youthful-looking characters.
+- No text, captions, logos, watermarks or signatures.
+
+Create a visually striking image.
+Aspect ratio: 3:2 landscape.
+"""
 
     payload = {
-        "chat_id": CHANNEL,
-        "text": post,
-        "disable_web_page_preview": True
+        "contents": [{
+            "parts": [{
+                "text": image_prompt
+            }]
+        }],
+        "generationConfig": {
+            "responseModalities": [
+                "TEXT",
+                "IMAGE"
+            ],
+            "imageConfig": {
+                "aspectRatio": "3:2"
+            }
+        }
     }
+
+    data = gemini_request(
+        IMAGE_MODEL,
+        payload,
+        timeout=240
+    )
+
+    candidates = data.get("candidates") or []
+
+    if not candidates:
+        raise RuntimeError(
+            "图片模型没有返回候选内容："
+            + json.dumps(
+                data.get("promptFeedback", {}),
+                ensure_ascii=False
+            )
+        )
+
+    parts = (
+        candidates[0]
+        .get("content", {})
+        .get("parts", [])
+    )
+
+    for part in parts:
+
+        if not isinstance(part, dict):
+            continue
+
+        image_data = (
+            part.get("inlineData")
+            or part.get("inline_data")
+        )
+
+        if image_data and image_data.get("data"):
+
+            import base64
+
+            image_bytes = base64.b64decode(
+                image_data["data"]
+            )
+
+            mime_type = image_data.get(
+                "mimeType",
+                image_data.get(
+                    "mime_type",
+                    "image/png"
+                )
+            )
+
+            if not mime_type.startswith("image/"):
+                raise RuntimeError(
+                    "Gemini返回的文件不是图片"
+                )
+
+            print("原创图片生成成功！")
+
+            return image_bytes, mime_type
+
+    raise RuntimeError(
+        "Gemini没有返回图片数据，请检查图片模型权限及API响应"
+    )
+
+
+# ==============================
+# 6. Telegram图文发布
+# ==============================
+
+def publish(post, image_bytes, mime_type):
+
+    print("正在向Telegram发送图文...")
+
+    url = (
+        f"https://api.telegram.org/"
+        f"bot{BOT_TOKEN}/sendPhoto"
+    )
+
+    boundary = "----TelegramBoundary" + uuid.uuid4().hex
+
+    fields = {
+        "chat_id": CHANNEL,
+        "caption": post
+    }
+
+    body = bytearray()
+
+    for name, value in fields.items():
+
+        body.extend(
+            f"--{boundary}\r\n".encode()
+        )
+
+        body.extend(
+            f'Content-Disposition: form-data; name="{name}"\r\n\r\n'.encode()
+        )
+
+        body.extend(
+            str(value).encode("utf-8")
+        )
+
+        body.extend(b"\r\n")
+
+    extension = (
+        "jpg" if mime_type == "image/jpeg"
+        else "png"
+    )
+
+    body.extend(
+        f"--{boundary}\r\n".encode()
+    )
+
+    body.extend(
+        (
+            'Content-Disposition: form-data; '
+            f'name="photo"; filename="fashion.{extension}"\r\n'
+        ).encode()
+    )
+
+    body.extend(
+        f"Content-Type: {mime_type}\r\n\r\n".encode()
+    )
+
+    body.extend(image_bytes)
+    body.extend(b"\r\n")
+
+    body.extend(
+        f"--{boundary}--\r\n".encode()
+    )
 
     request = urllib.request.Request(
         url,
-        data=json.dumps(
-            payload,
-            ensure_ascii=False
-        ).encode("utf-8"),
+        data=bytes(body),
         headers={
-            "Content-Type": "application/json"
+            "Content-Type": (
+                f"multipart/form-data; boundary={boundary}"
+            )
         },
         method="POST"
     )
@@ -389,7 +416,7 @@ def publish(post):
 
         with urllib.request.urlopen(
             request,
-            timeout=30
+            timeout=60
         ) as response:
 
             result = json.loads(
@@ -399,49 +426,62 @@ def publish(post):
     except urllib.error.HTTPError as e:
 
         error_body = e.read().decode(
-            "utf-8",
-            errors="replace"
+            "utf-8", errors="replace"
         )
 
         raise RuntimeError(
-            f"Telegram HTTP错误：{e.code} {error_body}"
+            f"Telegram发布错误 {e.code}: {error_body}"
         ) from e
 
     if not result.get("ok"):
 
         raise RuntimeError(
-            f"Telegram发布失败：{result}"
+            "Telegram图文发布失败："
+            + json.dumps(
+                result,
+                ensure_ascii=False
+            )
         )
 
-    message_id = (
-        result.get("result", {}).get("message_id")
-    )
+    print("Telegram图文发布成功！")
 
-    print("Telegram发布成功！")
-    print("Telegram消息ID：", message_id)
+    return result
 
 
-# =====================================
-# 9. 主程序
-# =====================================
+# ==============================
+# 7. 自动运行
+# ==============================
 
 if __name__ == "__main__":
 
     print("=" * 40)
-    print("Telegram Auto Publisher")
+    print("Telegram AI自动图文发布系统")
     print("=" * 40)
 
-    print("开始生成文章...")
+    try:
 
-    post = generate_post()
+        print("\n第一步：生成时尚文章")
 
-    print("\n文章生成完成：")
-    print("-" * 40)
-    print(post)
-    print("-" * 40)
+        post = generate_post()
 
-    print("\n正在发送到Telegram...")
+        print("\n第二步：生成原创AI图片")
 
-    publish(post)
+        image_bytes, mime_type = generate_image(post)
 
-    print("\n全部任务执行成功！")
+        print("\n第三步：发布Telegram图文")
+
+        publish(
+            post,
+            image_bytes,
+            mime_type
+        )
+
+        print("\n全部任务完成！")
+        print("文章和原创图片已经发送到Telegram。")
+
+    except Exception as e:
+
+        print("\n自动发布失败：")
+        print(str(e))
+
+        raise
