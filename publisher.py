@@ -296,19 +296,19 @@ def generate_post():
 
     finish_reason = candidate.get("finishReason")
 
-       if finish_reason == "MAX_TOKENS" and not post:
+      
+    if finish_reason == "MAX_TOKENS" and not post:
+        print("Gemini输出达到Token上限")
+        print("完整返回数据：")
+        print(json.dumps(
+            data,
+            ensure_ascii=False,
+            indent=2
+        ))
 
-    print("Gemini输出达到Token上限")
-    print("完整返回数据：")
-    print(json.dumps(
-        data,
-        ensure_ascii=False,
-        indent=2
-    ))
-
-    raise RuntimeError(
-        "Gemini没有返回正文，请检查完整API响应"
-    )
+        raise RuntimeError(
+            "Gemini没有返回正文，请检查完整API响应"
+        )
 
     if not post:
 
