@@ -2,6 +2,8 @@
 import os
 import json
 import urllib.request
+import urllib.error
+import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -69,10 +71,38 @@ def generate_post():
         method="POST"
     )
 
-    with urllib.request.urlopen(request, timeout=90) as response:
-        data = json.loads(response.read().decode("utf-8"))
+    
+    last_error = None
+
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(
+                request, timeout=90
+            ) as response:
+                data = json.loads(
+                    response.read().decode("utf-8")
+                )
+            break
+
+        except urllib.error.HTTPError as e:
+            if e.code not in (429, 500, 502, 503, 504):
+                raise
+            last_error = e
+
+        except urllib.error.URLError as e:
+            last_error = e
+
+        if attempt < 3:
+            wait = 2 ** (attempt + 1)
+            print(f"Gemini连接失败，等待{wait}秒后重试...")
+            time.sleep(wait)
+    else:
+        raise RuntimeError(
+            f"Gemini请求4次均失败：{last_error}"
+        ) from last_error
 
     post = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+
 
     if not post:
         raise RuntimeError("文案生成为空")
