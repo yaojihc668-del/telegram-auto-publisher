@@ -1,0 +1,116 @@
+
+import os
+import json
+import urllib.request
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
+BOT_TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
+CHANNEL = os.environ["TELEGRAM_CHANNEL"]
+
+MODEL = "gemini-3.8-flash"
+TZ = ZoneInfo("Asia/Singapore")
+
+
+def generate_post():
+    now = datetime.now(TZ)
+
+    topics = {
+        9: "东亚成年女性时尚、穿搭与优雅审美",
+        14: "成年向漫画作品的艺术风格与角色鉴赏",
+        20: "成年女性角色设计、魅力与漫画文化"
+    }
+
+    slot = min(topics, key=lambda h: abs(h - now.hour))
+    topic = topics[slot]
+
+    prompt = f"""
+请为中文 Telegram 频道创作一篇原创帖子。
+
+频道主题：东亚成年女性审美与成人向漫画文化。
+本次主题：{topic}
+
+要求：
+1. 标题吸引人，正文约200至300字。
+2. 中文自然流畅，适当使用Emoji。
+3. 结尾加入互动问题。
+4. 只讨论明确为18岁以上成年人的角色。
+5. 内容保持非露骨，不描写性行为或裸露。
+6. 不涉及未成年人或幼态角色。
+7. 不捏造真实人物或漫画作品。
+8. 适合公开Telegram频道发布。
+9. 直接输出完整文案，不要解释。
+
+日期：{now.strftime("%Y-%m-%d")}
+"""
+
+    url = (
+        "https://generativelanguage.googleapis.com/v1beta/"
+        f"models/{MODEL}:generateContent"
+    )
+
+    payload = {
+        "contents": [{
+            "parts": [{"text": prompt}]
+        }],
+        "generationConfig": {
+            "maxOutputTokens": 800
+        }
+    }
+
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "x-goog-api-key": GEMINI_API_KEY
+        },
+        method="POST"
+    )
+
+    with urllib.request.urlopen(request, timeout=90) as response:
+        data = json.loads(response.read().decode("utf-8"))
+
+    post = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+
+    if not post:
+        raise RuntimeError("文案生成为空")
+
+    return post
+
+
+def publish(post):
+    url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
+
+    payload = {
+        "chat_id": CHANNEL,
+        "text": post,
+        "disable_web_page_preview": True
+    }
+
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST"
+    )
+
+    with urllib.request.urlopen(request, timeout=30) as response:
+        result = json.loads(response.read().decode("utf-8"))
+
+    if not result.get("ok"):
+        raise RuntimeError("Telegram发布失败")
+
+    print("Telegram发布成功！")
+
+
+if __name__ == "__main__":
+    print("开始生成文案...")
+    post = generate_post()
+
+    print("生成完成：")
+    print(post)
+
+    print("正在发送到Telegram...")
+    publish(post)
