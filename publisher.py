@@ -136,7 +136,6 @@ if not post:
 return post
 
 
-    return post
 
 
 def publish(post):
