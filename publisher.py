@@ -102,38 +102,38 @@ def generate_post():
         ) from last_error
 
    
-candidates = data.get("candidates") or []
-
-if not candidates:
-    print("Gemini没有返回候选文案")
-    print("Prompt反馈：", json.dumps(
-        data.get("promptFeedback", {}),
-        ensure_ascii=False
-    ))
-    print("返回字段：", list(data.keys()))
-    raise RuntimeError("Gemini没有返回有效候选文案")
-
-candidate = candidates[0]
-content = candidate.get("content") or {}
-parts = content.get("parts") or []
-
-texts = [
-    part.get("text", "")
-    for part in parts
-    if isinstance(part, dict) and part.get("text")
-]
-
-post = "\n".join(texts).strip()
-
-if not post:
-    print("Gemini结束原因：", candidate.get("finishReason"))
-    print("安全评级：", json.dumps(
-        candidate.get("safetyRatings", []),
-        ensure_ascii=False
-    ))
-    raise RuntimeError("Gemini返回了空文案，请检查日志")
-
-return post
+        candidates = data.get("candidates") or []
+        
+        if not candidates:
+            print("Gemini没有返回候选文案")
+            print("Prompt反馈：", json.dumps(
+                data.get("promptFeedback", {}),
+                ensure_ascii=False
+            ))
+            print("返回字段：", list(data.keys()))
+            raise RuntimeError("Gemini没有返回有效候选文案")
+        
+        candidate = candidates[0]
+        content = candidate.get("content") or {}
+        parts = content.get("parts") or []
+        
+        texts = [
+            part.get("text", "")
+            for part in parts
+            if isinstance(part, dict) and part.get("text")
+        ]
+        
+        post = "\n".join(texts).strip()
+        
+        if not post:
+            print("Gemini结束原因：", candidate.get("finishReason"))
+            print("安全评级：", json.dumps(
+                candidate.get("safetyRatings", []),
+                ensure_ascii=False
+            ))
+            raise RuntimeError("Gemini返回了空文案，请检查日志")
+        
+        return post
 
 
 
