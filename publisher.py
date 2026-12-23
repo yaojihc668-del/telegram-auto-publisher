@@ -11,7 +11,7 @@ GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
 BOT_TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
 CHANNEL = os.environ["TELEGRAM_CHANNEL"]
 
-MODEL = "gemini-3.8-flash"
+MODEL = "gemini-helium"
 TZ = ZoneInfo("Asia/Singapore")
 
 
